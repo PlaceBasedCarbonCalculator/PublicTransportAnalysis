@@ -11,7 +11,7 @@
 # TransportBlackspots"); this table documents their size.
 
 source("R/config.R")
-source("R/comparison.R") # for add_tph_daytime_avg
+source("R/frequency.R") # for add_tph_daytime_avg
 
 cfg <- load_cfg()
 years <- intersect(analysis_years(), 2004:2023)

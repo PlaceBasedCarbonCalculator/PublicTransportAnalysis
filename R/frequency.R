@@ -122,3 +122,27 @@ run_year <- function(year, zones_path, ..., cfg = load_cfg()) {
   saveRDS(res, out)
   out
 }
+
+# Lives here rather than with the source comparison (which moved to
+# ../PublicTransportDataQuality and sources this file) because the series
+# scripts - compare_published_outputs.R, the FoE comparison - use it too.
+#' Time-weighted average daytime trips per hour
+#'
+#' Same definition as PlaceBasedCarbonCalculator build
+#' (R/public_transport_frequency.R): all bands except Night, weekdays
+#' weighted x5, over a 7-day 16-hour daytime week.
+add_tph_daytime_avg <- function(res) {
+  wd <- function(band) {
+    (res[[paste0("tph_Mon_", band)]] + res[[paste0("tph_Tue_", band)]] +
+       res[[paste0("tph_Wed_", band)]] + res[[paste0("tph_Thu_", band)]] +
+       res[[paste0("tph_Fri_", band)]]) / 5
+  }
+  res$tph_daytime_avg <-
+    (wd("Morning Peak") * 5 * 4 + wd("Midday") * 5 * 5 +
+       wd("Afternoon Peak") * 5 * 3 + wd("Evening") * 5 * 4 +
+       res$`tph_Sat_Morning Peak` * 4 + res$tph_Sat_Midday * 5 +
+       res$`tph_Sat_Afternoon Peak` * 3 + res$tph_Sat_Evening * 4 +
+       res$`tph_Sun_Morning Peak` * 4 + res$tph_Sun_Midday * 5 +
+       res$`tph_Sun_Afternoon Peak` * 3 + res$tph_Sun_Evening * 4) / (7 * 16)
+  res
+}

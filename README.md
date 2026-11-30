@@ -38,74 +38,9 @@ departing after midnight (GTFS times ≥ 24:00) count as Night.
 These files are consumed by `../build/R/public_transport_frequency.R` (the
 `pt_frequency` target): copy them to `../inputdata/pt_frequency/`.
 
-There are also six analysis reports, all rebuilt by the pipeline:
+There are also two standing audits of the series, rebuilt by the pipeline
+whenever any year is reconverted, and two analyses run by hand:
 
-- [reports/bus_source_comparison.md](reports/bus_source_comparison.md) — a
-  three-way comparison of the bus timetable sources (TNDS, BODS
-  TransXChange, BODS GTFS), one snapshot per year for 2022–2026.
-- [reports/source_triangulation.md](reports/source_triangulation.md) — all
-  three sources at once rather than in pairs, and the test of whether
-  converting TNDS and BODS TransXChange **together** would beat the DfT's
-  GTFS. It would not: the merge adds 0.5% to the national mean, and for
-  filling zones where TNDS has no service the DfT's GTFS is strictly better
-  (7 blank zones against 33). Also settles why BODS TransXChange is thin —
-  London and Scotland are 86% of it, and the English residue is particular
-  operators, not noise — and finds that the two archives hold *identical*
-  timetables for about seven routes in ten. Turns up two further things: a
-  run count is not like-for-like against an operator publishing *dated*
-  vehicle journeys rather than recurring patterns (Brighton & Hove, which a
-  run count undercounts ninefold), and a UK2GTFS defect the overlap patch
-  did not cover, **now fixed**: rule 1 of `txc_filter_files()` deduplicated on
-  operator + ServiceCode + StartDate + line with the operating day set absent
-  from the key *and* from the metadata it read, so a publisher filing one
-  document per day type lost all but one. It hit TNDS as well as BODS.
-  Reconverting on the fix raises BODS TransXChange 18% at zone level, halves
-  its distance to the DfT's feed, and repairs Manchester Metrolink from 476
-  journeys a day to 1,463 against the DfT's independent 1,432 — TNDS had been
-  carrying a third of Manchester's tram service. TNDS bus moves 0.08%, no
-  route group loses runs, and deduplication removes exactly the same 32,895
-  TNDS duplicates as before, so nothing was double-counted back in. Along the
-  way it settles something that governs every UK2GTFS change: **a package fix
-  cannot reach a converted feed on its own.** `post_convert()` applies
-  `patch_naptan()` before the conversion cache is written and
-  `convert_txc_cached()` skips conversion when the cache exists, so the
-  package version is baked into each cache and never revisited — reinstalling
-  and re-running reuses everything and changes nothing. That is also what
-  moved 178 stops between the two 2026 builds (165 of them repairs, and not
-  the filter, which cannot see a coordinate the TransXChange files never
-  state), so a before-and-after measures the age of the cache as much as the
-  change under test. Standalone, not a pipeline target:
-  `scripts/source_triangulation.R`, `scripts/source_forward_horizon.R`,
-  `scripts/txc_archive_index.py`, `scripts/txc_compare_same_route.py`,
-  `scripts/txc_extract_operator.py`,
-  `scripts/bods_operator_filter_check.R`,
-  `scripts/bods_daytype_filter_check.R`,
-  `scripts/stop_move_attribution.R`.
-- [reports/pdf_validation.md](reports/pdf_validation.md) — the sources checked
-  against operators' own published timetables, which is the only evidence that
-  says which of them is *right* rather than only that they differ.
-- [reports/lsoa_disagreement.md](reports/lsoa_disagreement.md) — where TNDS
-  and BODS GTFS disagree most, zone by zone, the routes responsible, and
-  **which of the two sources is wrong** where the evidence decides it: the gap
-  split into journeys against operating days, weighed against each source's
-  residual duplication and daily profile. Covers every mode, where the largest
-  non-bus disagreement turns out to be classification rather than missing
-  service — the DLR, the Glasgow Subway and the heritage railways are each
-  carried by both sources under different modes.
-- [reports/source_disagreement_investigation.md](reports/source_disagreement_investigation.md)
-  — the LSOA disagreements traced back into the raw TransXChange. Why
-  duplicates survive `gtfs_deduplicate()` (`arrival_time` is in the journey
-  signature, worth 0.137% of a feed); why TNDS services stop mid-window (they
-  genuinely do — TNDS has no forward horizon, and every published year from
-  2021 loses 3–10% of its service across its own counting window); and why
-  services go missing (a `ServiceCode` collision in `txc_filter_files()` that
-  deletes 3.4% of the South East, including five whole Crawley routes). Also
-  finds the DfT's own GTFS carrying Birmingham route 74 twice over on every
-  weekday. Reproduced by `scripts/source_disagreement/`.
-- [reports/near_duplicate_journeys.md](reports/near_duplicate_journeys.md) —
-  the duplication deduplication cannot see: one service registered twice from
-  two working timetables a minute apart. How common it is, what tolerance
-  would catch it, and why that tolerance is not safe as a default.
 - [reports/non_bus_modes.md](reports/non_bus_modes.md) — tram, metro, rail,
   ferry and coach, which every other stage here filters out. The standing
   check for the blind spot that let three mode defects through in 2026.
@@ -114,6 +49,28 @@ There are also six analysis reports, all rebuilt by the pipeline:
   with maps. The measured successor to the manual's hand-assessed coverage
   grid: 2004 is missing 34 areas outright, London runs at 7–15% of normal in
   2004–06 and 2014–17, and every mode gets its own accounting.
+- [reports/foe_bus_decline_comparison.md](reports/foe_bus_decline_comparison.md)
+  — this series against the Friends of the Earth bus-decline findings it
+  replaces. Reproduced by `scripts/foe_comparison/`.
+- [reports/metro_duplicate_copies.md](reports/metro_duplicate_copies.md) —
+  why the Underground spiked in single years, and the era breaks in the metro
+  series. Reproduced by `scripts/metro_duplicates/`.
+
+### Data quality work lives in PublicTransportDataQuality
+
+Comparing the timetable sources with each other (TNDS, BODS TransXChange,
+BODS GTFS, bustimes.org) and checking the conversions against operators'
+published timetables and the raw TransXChange moved to the sibling repo
+**[PublicTransportDataQuality](https://github.com/PlaceBasedCarbonCalculator/PublicTransportDataQuality)** on 30 November 2026. It is checked out
+next to this one (`../PublicTransportDataQuality`) and sources `R/config.R`,
+`R/convert.R`, `R/frequency.R`, `R/zones.R` and `R/coverage.R` from here, so
+**a change to those files also affects targets there** — run `tar_outdated()`
+in both. Its reports include the three-source bus comparison 2022–2026, source
+triangulation, the operator-timetable (PDF) validation, the LSOA and stop
+disagreement reports, the bustimes.org city comparisons, near-duplicate
+journeys, stop location quality, the TNDS conversion investigations and the
+filtering-rules overview. The full history of that work up to the split is in
+this repo's git history (tag `pre-split-2026-11-30`).
 
 ## Method
 
@@ -146,7 +103,8 @@ There are also six analysis reports, all rebuilt by the pipeline:
    strict settings, First Bristol's 21 stayed at 5,816 journeys over four
    weeks against the 3,296 its operator prints; with the defaults it lands on
    3,296 exactly, as does the A1 at 6,916. See
-   [reports/pdf_validation.md](reports/pdf_validation.md).
+   [reports/pdf_validation.md](https://github.com/PlaceBasedCarbonCalculator/PublicTransportDataQuality/blob/main/reports/pdf_validation.md)
+   in PublicTransportDataQuality.
 3. **Count trips per zone** with `UK2GTFS::gtfs_trips_per_zone()`: stops are
    spatially joined to zones, each service's runs per weekday within the
    study window are counted (applying `calendar_dates` exceptions with
@@ -176,15 +134,9 @@ from PlaceBasedCarbonCalculator inputs by `R/zones.R::build_zones()`). The
 stop-to-zone join runs with `sf_use_s2(FALSE)` (planar geometry), matching
 how all published outputs were produced.
 
-**The source-comparison and zone-gap analyses use the plain boundaries
-instead** (`input/GB_LSOA_2021_22_plain.Rds`, cached by
-`R/zones.R::ensure_plain_zones()` from the same PlaceBasedCarbonCalculator
-build input the widened zones are derived from). Widening makes the zones
-overlap, so one stop falls in several and a disagreement between two sources
-at that stop is counted several times over. Those analyses ask how far two
-sources differ, not what a resident can reach; unmodified boundaries tile the
-country, so each stop lands in exactly one zone and each difference is counted
-once. Both versions cover the same 43,064 areas with the same codes.
+`R/zones.R::ensure_plain_zones()` also caches the unwidened boundaries
+(`input/GB_LSOA_2021_22_plain.Rds`); they are used by the source comparison in
+[PublicTransportDataQuality](https://github.com/PlaceBasedCarbonCalculator/PublicTransportDataQuality), not by the series.
 
 ### Study windows
 
@@ -228,13 +180,15 @@ vehicle journeys, 2.7% of all live journeys. Where it bites it is severe
 rather than marginal — every route checked in Reading, Chelmsford and
 Weymouth read 0.2–0.3 of the operator's own printed timetable, and within the
 week each snapshot does cover, the counts were right. See
-`reports/tnds_conversion_investigation.md` section 3.
+[`reports/tnds_conversion_investigation.md`](https://github.com/PlaceBasedCarbonCalculator/PublicTransportDataQuality/blob/main/reports/tnds_conversion_investigation.md)
+section 3 (PublicTransportDataQuality).
 
 Halving the window halves how far past the extraction date it reaches, and so
 how much of that truncation it collects, while keeping two of each weekday so
 that every count stays comparable between years and `tph_*` stays exact. It
 does not remove the effect; `window_expiry_stats()` measures what is left, and
-the comparison report prints it per source and year.
+the comparison report in PublicTransportDataQuality prints it per source and
+year.
 
 **This rescales `runs_*`.** Those columns are window totals, so a 14-day
 window gives half of what the published 28-day figures gave. `tph_*` and
@@ -274,30 +228,17 @@ results are cached under `gtfs/cache/` so interrupted runs resume):
   national coach archive is taken from the 2.1 edition even so, because the
   2.5 output does not contain it; `iom.zip` is excluded.
 
-  **Two 2026 snapshots are converted.** October 2026 is the 2026 analysis year
-  and the comparison's 2026 column. July 2026 is kept because every published
-  timetable in `data/example_timetables/` was collected for the July window
-  and the zone-level checks were measured over it, so it is the snapshot the
-  validation reports are re-measured on after a conversion fix.
+  October 2026 is the 2026 analysis year. The July and November 2026
+  snapshots used for validation are converted in PublicTransportDataQuality,
+  with the same functions.
 - **Rail 2018–2024** — the raw ATOC CIF snapshots via `atoc2gtfs()`.
 - **Rail October 2025 and October 2026** — from the National Rail Data
   Portal (`RailDataPortal/<snapshot>/timetable.zip`), the successor to the
   ATOC data feed, converted with `atoc2gtfs()` (the current UK2GTFS handles
   the portal's newer CIF flavour).
-- **BODS TransXChange 2022–2026** — one change archive per comparison year,
-  converted for the source-comparison report. Each archive holds every
-  revision of every dataset, so superseded revisions are dropped with
-  `txc_filter_files()`/`filter_duplicate_files`, keeping the revision valid on
-  that year's analysis date.
-- **Combined TNDS + BODS TransXChange, November 2026 (validation only)** —
-  `build_combined_feed()` in `R/convert_combined.R`. It matches services
-  across the two converted, already filtered feeds, takes each one from a
-  single source, and writes the result with and without the cross-file copy
-  rule (`gtfs/combined_<snapshot>[_xcopy]_merged.zip`; the choice for every
-  service is in `data/combined/<snapshot>/`). It is built for 18 November
-  (scored against bustimes.org in `reports/stop_disagreement_cities_1120.md`)
-  and 11 November (scored against operators' timetables,
-  `stop_pdf_nov_combined`). It is not used by the yearly series.
+- **BODS TransXChange 2022–2026 and the combined TNDS + BODS feed** are
+  converted in PublicTransportDataQuality for the source comparison; neither
+  is used by the series.
 
 Every TransXChange/NPTDR conversion gets the same post-treatment:
 `gtfs_clean()`, known-bad stop coordinates patched from
@@ -321,8 +262,7 @@ External inputs expected (configure in `R/config.R`, or set `UK2GTFS_DATA`):
 The pipeline is resumable (`_targets/` caches every step, and the multi-file
 conversions also cache per file under `gtfs/cache/`, so an interrupted run
 resumes). It takes days of compute end to end: the year counts are ~20–60 min
-each, the comparison counts a national feed 15 times over, and the
-TransXChange conversions are the slowest steps of all.
+each, and the TransXChange conversions are the slowest steps of all.
 
 ## Changes from TransportBlackspots
 
@@ -380,7 +320,7 @@ The differences are deliberate:
 10. **Only the Carbon & Place outputs.** The FOE-specific downstream analysis
     (blackspot classification, quintiles, maps, xlsx exports) stays in
     TransportBlackspots; this repo produces just the per-year frequency
-    files, plus the three analysis reports listed under *Outputs*.
+    files, plus the audit reports listed under *Outputs*.
 11. **TransXChange 2.5 for TNDS from 2022** (October 2026). Only the 2.5
     edition of a TNDS snapshot has had TNDS's own cross-boundary
     deduplication applied, although both editions' logs claim it. Converted
@@ -391,7 +331,8 @@ The differences are deliberate:
     Preston twice under two operator codes. No snapshot before February 2022
     has a 2.5 edition, so 2018–2021 keep their duplicates and **part of any
     fall between 2021 and 2022 is this change rather than the network**. See
-    `reports/tnds_conversion_investigation.md` section 2.
+    [`reports/tnds_conversion_investigation.md`](https://github.com/PlaceBasedCarbonCalculator/PublicTransportDataQuality/blob/main/reports/tnds_conversion_investigation.md)
+    section 2 (PublicTransportDataQuality).
 12. **Sibling TransXChange files no longer discarded** (UK2GTFS, October
     2026). `txc_filter_files()` reconciles files whose operating periods
     overlap, on the assumption that they are successive registrations of one
@@ -443,7 +384,8 @@ Further caveats:
   in which all three sources exist; read cross-boundary trends with that
   context. The two sources disagree at zone level far more than their national
   totals suggest, because disagreements in opposite directions cancel — see
-  the zone-level report.
+  the zone-level report. Both reports are in
+  [PublicTransportDataQuality](https://github.com/PlaceBasedCarbonCalculator/PublicTransportDataQuality).
 - **2020 reflects COVID-era timetables**, and its bus and rail windows are
   five months apart.
 - **A few stops fall outside all zones** (mostly offshore/erroneous
@@ -489,20 +431,15 @@ run.R               convenience wrapper for targets::tar_make()
 R/config.R          paths, study-window rule, year/source table
 R/zones.R           zone polygons: widened for counting, plain for comparison
 R/convert.R         UK2GTFS conversions (Bus Archive merges, RDP rail, TXC)
-R/convert_combined.R TNDS + BODS TransXChange, one source chosen per service
 R/frequency.R       feed reading + deduplication, per-year trips-per-zone
-R/comparison.R      three-source bus comparison, 2022-2026
-R/route_match.R     matching a service across sources by number and stops
-R/lsoa_gap.R        zone-level TNDS vs BODS GTFS disagreement, all modes,
-                    and the per-zone verdict on which source is wrong
-R/pdf_timetable.R   reading journey times out of published PDF/Word timetables
-R/pdf_validation.R  checking each source against those published timetables
-R/near_duplicates.R the duplication exact matching cannot see, and its cost
 R/non_bus.R         the modes that are not bus, and the defects hiding there
 R/coverage.R        which administrative areas each year's archive contains
-reports/            the six reports (Rmd sources + rendered md + figures)
-scripts/            one-off analyses, not part of the pipeline
-data/               outputs (gitignored; copy to ../inputdata/pt_frequency)
+reports/            the audit reports (Rmd sources + rendered md + figures)
+scripts/            one-off analyses and rebuild drivers, not pipeline targets
+data/               outputs (copy trips_per_lsoa* to ../inputdata/pt_frequency)
 gtfs/               GTFS built by this pipeline (gitignored)
 input/              cached zone polygons (gitignored)
 ```
+
+`config.R`, `convert.R`, `frequency.R`, `zones.R` and `coverage.R` are also
+sourced by ../PublicTransportDataQuality, so edit them with both repos in mind.
